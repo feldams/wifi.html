@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Vendo Status Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --border: #1e2330;
+    --accent: #00e5ff;
+    --green: #00ff88;
+    --yellow: #ffd600;
+    --red: #ff3d3d;
+    --dim: #3a4155;
+    --text: #c8d0e0;
+    --muted: #5a6278;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Barlow Condensed', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.04) 2px,
+      rgba(0,0,0,0.04) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 38px;
+    height: 38px;
+    border: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .logo-icon::before {
+    content: '';
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  .logo-waves {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .logo-waves span {
+    position: absolute;
+    border: 1px solid var(--accent);
+    border-radius: 50%;
+    animation: ripple 2s linear infinite;
+    opacity: 0;
+  }
+
+  .logo-waves span:nth-child(1) { width: 14px; height: 14px; animation-delay: 0s; }
+  .logo-waves span:nth-child(2) { width: 22px; height: 22px; animation-delay: 0.6s; }
+  .logo-waves span:nth-child(3) { width: 30px; height: 30px; animation-delay: 1.2s; }
+
+  @keyframes ripple {
+    0% { opacity: 0.8; transform: scale(0.6); }
+    100% { opacity: 0; transform: scale(1.4); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .logo h1 {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #fff;
+  }
+
+  .logo h1 span { color: var(--accent); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--green);
+    text-transform: uppercase;
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+  }
+
+  .clock {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* Summary bar */
+  .summary-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .summary-item {
+    background: var(--surface);
+    padding: 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .summary-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .summary-value {
+    font-size: 38px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -1px;
+  }
+
+  .summary-value.online { color: var(--green); }
+  .summary-value.offline { color: var(--red); }
+  .summary-value.warning { color: var(--yellow); }
+  .summary-value.total { color: #fff; }
+
+  /* Main content */
+  .main {
+    padding: 28px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 4px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .section-line {
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Vendo grid */
+  .vendo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+  }
+
+  .vendo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+    cursor: pointer;
+    animation: fadeIn 0.4s ease both;
+  }
+
+  .vendo-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--dim);
+  }
+
+  .vendo-card.online { border-left: 3px solid var(--green); }
+  .vendo-card.offline { border-left: 3px solid var(--red); }
+  .vendo-card.warning { border-left: 3px solid var(--yellow); }
+  .vendo-card.maintenance { border-left: 3px solid var(--accent); }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-header {
+    padding: 14px 16px 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .card-id {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+
+  .card-name {
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.5px;
+  }
+
+  .status-badge {
+    padding: 3px 10px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .status-badge.online { background: rgba(0,255,136,0.12); color: var(--green); }
+  .status-badge.offline { background: rgba(255,61,61,0.12); color: var(--red); }
+  .status-badge.warning { background: rgba(255,214,0,0.12); color: var(--yellow); }
+  .status-badge.maintenance { background: rgba(0,229,255,0.12); color: var(--accent); }
+
+  .card-body {
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .metric {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .metric-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .metric-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1;
+  }
+
+  .metric-value.small {
+    font-size: 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-weight: 400;
+    color: var(--text);
+  }
+
+  /* Signal strength bar */
+  .signal-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 20px;
+    margin-top: 4px;
+  }
+
+  .bar {
+    width: 6px;
+    background: var(--dim);
+    border-radius: 1px;
+  }
+
+  .bar:nth-child(1) { height: 5px; }
+  .bar:nth-child(2) { height: 9px; }
+  .bar:nth-child(3) { height: 13px; }
+  .bar:nth-child(4) { height: 17px; }
+  .bar:nth-child(5) { height: 20px; }
+
+  .bar.active { background: var(--green); }
+  .bar.active.warn { background: var(--yellow); }
+  .bar.active.poor { background: var(--red); }
+
+  /* Progress bar for revenue */
+  .progress-wrap {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .progress-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--green);
+    transition: width 1s ease;
+  }
+
+  .progress-fill.medium { background: var(--yellow); }
+  .progress-fill.low { background: var(--red); }
+
+  .progress-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--muted);
+  }
+
+  .card-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .last-seen {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .uptime-pill {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 1px;
+  }
+
+  /* Offline overlay */
+  .vendo-card.offline .card-body { opacity: 0.4; }
+
+  /* Alert strip */
+  .alert-strip {
+    background: rgba(255,61,61,0.06);
+    border: 1px solid rgba(255,61,61,0.2);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: var(--red);
+    overflow: hidden;
+  }
+
+  .alert-tag {
+    background: var(--red);
+    color: #000;
+    font-weight: 700;
+    padding: 2px 8px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    flex-shrink: 0;
+  }
+
+  .ticker-wrap { flex: 1; overflow: hidden; }
+  .ticker { animation: ticker 20s linear infinite; white-space: nowrap; display: inline-block; }
+
+  @keyframes ticker {
+    0% { transform: translateX(0%); }
+    100% { transform: translateX(-50%); }
+  }
+
+  /* Filter bar */
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .filter-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 16px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .filter-btn:hover { border-color: var(--dim); color: var(--text); }
+  .filter-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,0.06); }
+
+  /* Add vendo button */
+  .add-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 7px 18px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .add-btn:hover { background: rgba(0,229,255,0.1); }
+  .add-btn svg { flex-shrink: 0; }
+
+  /* Card action buttons */
+  .card-actions {
+    display: flex;
+    gap: 6px;
+    padding: 0 16px 12px;
+    justify-content: flex-end;
+  }
+
+  .card-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 4px 12px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .card-btn.edit:hover { border-color: var(--accent); color: var(--accent); }
+  .card-btn.delete:hover { border-color: var(--red); color: var(--red); }
+
+  /* Modal backdrop */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+
+  /* Modal */
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--accent);
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow-y: auto;
+    transform: translateY(16px);
+    transition: transform 0.2s;
+  }
+  .modal-backdrop.open .modal { transform: translateY(0); }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .modal-title {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .modal-title span { color: var(--accent); }
+
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 22px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 6px;
+    transition: color 0.15s;
+  }
+  .modal-close:hover { color: #fff; }
+
+  .modal-body { padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .form-group { display: flex; flex-direction: column; gap: 7px; }
+  .form-group.full { grid-column: 1 / -1; }
+
+  .form-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .form-input, .form-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 0.15s;
+    width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-input::placeholder { color: var(--dim); }
+  .form-select option { background: #111318; }
+
+  .form-select-wrap { position: relative; }
+  .form-select-wrap::after {
+    content: '▾';
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+    font-size: 12px;
+  }
+
+  .modal-footer {
+    padding: 16px 24px 24px;
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn-cancel {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 9px 22px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-cancel:hover { border-color: var(--dim); color: var(--text); }
+
+  .btn-save {
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    color: #000;
+    padding: 9px 28px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-save:hover { background: #33eeff; }
+
+  /* Delete confirm */
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(4px);
+    z-index: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .confirm-backdrop.open { opacity: 1; pointer-events: all; }
+
+  .confirm-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--red);
+    width: 100%;
+    max-width: 380px;
+    padding: 28px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transform: scale(0.96);
+    transition: transform 0.2s;
+  }
+  .confirm-backdrop.open .confirm-box { transform: scale(1); }
+
+  .confirm-title {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    color: var(--red);
+  }
+  .confirm-msg { font-size: 14px; color: var(--text); line-height: 1.5; }
+  .confirm-name { color: #fff; font-weight: 700; }
+
+  .confirm-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+
+  .btn-confirm-del {
+    background: var(--red);
+    border: 1px solid var(--red);
+    color: #fff;
+    padding: 8px 22px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green);
+    padding: 14px 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--green);
+    letter-spacing: 1px;
+    z-index: 700;
+    transform: translateY(20px);
+    opacity: 0;
+    transition: all 0.3s;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.error { border-left-color: var(--red); color: var(--red); }
+
+  @media (max-width: 768px) {
+    .summary-bar { grid-template-columns: repeat(2, 1fr); }
+    .main { padding: 20px 16px; }
+    header { padding: 14px 16px; }
+    .logo h1 { font-size: 17px; }
+    .form-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <div class="logo-waves">
+        <span></span><span></span><span></span>
+      </div>
+    </div>
+    <h1>WiFi<span>VENDO</span> OPS</h1>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- Alert ticker -->
+<div class="alert-strip" id="alertStrip">
+  <div class="alert-tag">ALERT</div>
+  <div class="ticker-wrap">
+    <div class="ticker" id="ticker"></div>
+  </div>
+</div>
+
+<!-- Summary -->
+<div class="summary-bar">
+  <div class="summary-item">
+    <div class="summary-label">Total Units</div>
+    <div class="summary-value total" id="totalCount">0</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Online</div>
+    <div class="summary-value online" id="onlineCount">0</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Warning</div>
+    <div class="summary-value warning" id="warnCount">0</div>
+  </div>
+  <div class="summary-item">
+    <div class="summary-label">Offline</div>
+    <div class="summary-value offline" id="offlineCount">0</div>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Filter -->
+  <div class="filter-bar">
+    <button class="filter-btn active" onclick="setFilter('all')">All</button>
+    <button class="filter-btn" onclick="setFilter('online')">Online</button>
+    <button class="filter-btn" onclick="setFilter('warning')">Warning</button>
+    <button class="filter-btn" onclick="setFilter('offline')">Offline</button>
+    <button class="filter-btn" onclick="setFilter('maintenance')">Maintenance</button>
+  </div>
+
+  <div>
+    <div class="section-header">
+      <div class="section-title">Vendo Units</div>
+      <div class="section-line"></div>
+      <button class="add-btn" onclick="openAddModal()">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+        Add Vendo
+      </button>
+    </div>
+    <div class="vendo-grid" id="vendoGrid"></div>
+  </div>
+</div>
+
+<script>
+const vendoData = [
+  { id: 'WV-001', name: 'SM City Main Entrance', location: 'Cebu City', status: 'online', signal: 5, users: 14, revenue: 820, dailyTarget: 1000, uptime: '99.8%', ip: '192.168.1.101', lastSeen: 'Just now' },
+  { id: 'WV-002', name: 'Ayala Center Food Court', location: 'Cebu City', status: 'online', signal: 4, users: 9, revenue: 640, dailyTarget: 1000, uptime: '98.2%', ip: '192.168.1.102', lastSeen: 'Just now' },
+  { id: 'WV-003', name: 'Robinson\'s Terminal', location: 'Mandaue City', status: 'warning', signal: 2, users: 3, revenue: 210, dailyTarget: 800, uptime: '87.4%', ip: '192.168.1.103', lastSeen: '2 min ago' },
+  { id: 'WV-004', name: 'Gaisano Tabunok', location: 'Talisay City', status: 'online', signal: 5, users: 21, revenue: 1140, dailyTarget: 1200, uptime: '99.9%', ip: '192.168.1.104', lastSeen: 'Just now' },
+  { id: 'WV-005', name: 'Pier 1 Ferry Terminal', location: 'Cebu City', status: 'offline', signal: 0, users: 0, revenue: 0, dailyTarget: 600, uptime: '—', ip: '192.168.1.105', lastSeen: '38 min ago' },
+  { id: 'WV-006', name: 'Carbon Market Gate', location: 'Cebu City', status: 'warning', signal: 2, users: 5, revenue: 310, dailyTarget: 700, uptime: '81.3%', ip: '192.168.1.106', lastSeen: '5 min ago' },
+  { id: 'WV-007', name: 'Lapu-Lapu City Hall', location: 'Mactan', status: 'online', signal: 4, users: 7, revenue: 490, dailyTarget: 800, uptime: '97.1%', ip: '192.168.1.107', lastSeen: 'Just now' },
+  { id: 'WV-008', name: 'Mactan Airport Arrival', location: 'Mactan', status: 'maintenance', signal: 0, users: 0, revenue: 180, dailyTarget: 1500, uptime: 'MAINT', ip: '192.168.1.108', lastSeen: '1 hr ago' },
+  { id: 'WV-009', name: 'Consolacion Public Mkt', location: 'Consolacion', status: 'online', signal: 3, users: 6, revenue: 390, dailyTarget: 600, uptime: '95.0%', ip: '192.168.1.109', lastSeen: 'Just now' },
+  { id: 'WV-010', name: 'Danao City Terminal', location: 'Danao City', status: 'offline', signal: 0, users: 0, revenue: 70, dailyTarget: 500, uptime: '—', ip: '192.168.1.110', lastSeen: '1.2 hrs ago' },
+  { id: 'WV-011', name: 'Carcar Lechon Row', location: 'Carcar City', status: 'online', signal: 4, users: 11, revenue: 760, dailyTarget: 900, uptime: '99.1%', ip: '192.168.1.111', lastSeen: 'Just now' },
+  { id: 'WV-012', name: 'Naga City Plaza', location: 'Naga City', status: 'online', signal: 5, users: 8, revenue: 510, dailyTarget: 700, uptime: '99.5%', ip: '192.168.1.112', lastSeen: 'Just now' },
+];
+
+let currentFilter = 'all';
+
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  renderCards();
+}
+
+function signalBars(count, status) {
+  let cls = status === 'warning' ? 'warn' : status === 'offline' ? 'poor' : '';
+  let html = '';
+  for (let i = 1; i <= 5; i++) {
+    html += `<div class="bar${i <= count ? ` active ${cls}` : ''}"></div>`;
+  }
+  return `<div class="signal-bars">${html}</div>`;
+}
+
+function revenueColor(rev, target) {
+  const pct = rev / target;
+  if (pct >= 0.7) return '';
+  if (pct >= 0.4) return 'medium';
+  return 'low';
+}
+
+function renderCards() {
+  const grid = document.getElementById('vendoGrid');
+  const filtered = currentFilter === 'all' ? vendoData : vendoData.filter(v => v.status === currentFilter);
+
+  grid.innerHTML = filtered.map((v, i) => {
+    const pct = Math.round((v.revenue / v.dailyTarget) * 100);
+    const revCls = revenueColor(v.revenue, v.dailyTarget);
+    return `
+    <div class="vendo-card ${v.status}" style="animation-delay:${i * 0.05}s">
+      <div class="card-header">
+        <div>
+          <div class="card-id">${v.id} · ${v.location}</div>
+          <div class="card-name">${v.name}</div>
+        </div>
+        <div class="status-badge ${v.status}">${v.status}</div>
+      </div>
+      <div class="card-body">
+        <div class="metric">
+          <div class="metric-label">Signal</div>
+          ${signalBars(v.signal, v.status)}
+        </div>
+        <div class="metric">
+          <div class="metric-label">Active Users</div>
+          <div class="metric-value">${v.users}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Revenue Today</div>
+          <div class="metric-value">₱${v.revenue.toLocaleString()}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">IP Address</div>
+          <div class="metric-value small">${v.ip}</div>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-labels">
+            <span>DAILY PROGRESS</span>
+            <span>${pct}% of ₱${v.dailyTarget.toLocaleString()}</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${revCls}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer">
+        <div class="last-seen">LAST SEEN: ${v.lastSeen}</div>
+        <div class="uptime-pill">UPTIME ${v.uptime}</div>
+      </div>
+      <div class="card-actions">
+        <button class="card-btn edit" onclick="openEditModal('${v.id}')">✎ Edit</button>
+        <button class="card-btn delete" onclick="openDeleteConfirm('${v.id}')">✕ Remove</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateSummary() {
+  document.getElementById('totalCount').textContent = vendoData.length;
+  document.getElementById('onlineCount').textContent = vendoData.filter(v => v.status === 'online').length;
+  document.getElementById('warnCount').textContent = vendoData.filter(v => v.status === 'warning').length;
+  document.getElementById('offlineCount').textContent = vendoData.filter(v => v.status === 'offline').length;
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('en-PH', { hour12: false });
+}
+
+function setupTicker() {
+  const alerts = vendoData
+    .filter(v => v.status === 'offline' || v.status === 'warning')
+    .map(v => `[${v.id}] ${v.name} — ${v.status.toUpperCase()}  ·  `)
+    .join('');
+  const msg = alerts + alerts;
+  document.getElementById('ticker').textContent = msg;
+  if (!alerts.trim()) document.getElementById('alertStrip').style.display = 'none';
+}
+
+// Simulate live user count changes
+function liveUpdate() {
+  vendoData.forEach(v => {
+    if (v.status === 'online') {
+      v.users = Math.max(0, v.users + Math.floor(Math.random() * 3) - 1);
+      v.revenue += Math.floor(Math.random() * 15);
+    }
+  });
+  renderCards();
+  updateSummary();
+}
+
+// ── Modal state ──────────────────────────────────────────────
+let editingId = null;
+let deleteTargetId = null;
+
+function nextId() {
+  const nums = vendoData.map(v => parseInt(v.id.replace('WV-', ''))).filter(n => !isNaN(n));
+  const next = Math.max(0, ...nums) + 1;
+  return 'WV-' + String(next).padStart(3, '0');
+}
+
+function openAddModal() {
+  editingId = null;
+  document.getElementById('modalTitle').innerHTML = 'Add <span>Vendo</span> Unit';
+  clearForm();
+  document.getElementById('f_id').value = nextId();
+  document.getElementById('f_id').readOnly = false;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+
+function openEditModal(id) {
+  const v = vendoData.find(x => x.id === id);
+  if (!v) return;
+  editingId = id;
+  document.getElementById('modalTitle').innerHTML = 'Edit <span>Vendo</span> Unit';
+  document.getElementById('f_id').value = v.id;
+  document.getElementById('f_id').readOnly = true;
+  document.getElementById('f_name').value = v.name;
+  document.getElementById('f_location').value = v.location;
+  document.getElementById('f_ip').value = v.ip;
+  document.getElementById('f_status').value = v.status;
+  document.getElementById('f_signal').value = v.signal;
+  document.getElementById('f_target').value = v.dailyTarget;
+  document.getElementById('f_revenue').value = v.revenue;
+  document.getElementById('f_uptime').value = v.uptime;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').classList.remove('open');
+  editingId = null;
+}
+
+function clearForm() {
+  ['f_id','f_name','f_location','f_ip','f_signal','f_target','f_revenue','f_uptime'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('f_status').value = 'online';
+}
+
+function saveVendo() {
+  const id       = document.getElementById('f_id').value.trim();
+  const name     = document.getElementById('f_name').value.trim();
+  const location = document.getElementById('f_location').value.trim();
+  const ip       = document.getElementById('f_ip').value.trim();
+  const status   = document.getElementById('f_status').value;
+  const signal   = parseInt(document.getElementById('f_signal').value) || 0;
+  const target   = parseInt(document.getElementById('f_target').value) || 500;
+  const revenue  = parseInt(document.getElementById('f_revenue').value) || 0;
+  const uptime   = document.getElementById('f_uptime').value.trim() || '—';
+
+  if (!id || !name || !location || !ip) {
+    showToast('Fill in all required fields.', true);
+    return;
+  }
+
+  if (editingId) {
+    const idx = vendoData.findIndex(v => v.id === editingId);
+    if (idx !== -1) {
+      vendoData[idx] = { ...vendoData[idx], name, location, ip, status, signal, dailyTarget: target, revenue, uptime };
+      showToast(`${id} updated successfully.`);
+    }
+  } else {
+    if (vendoData.find(v => v.id === id)) {
+      showToast('Unit ID already exists.', true);
+      return;
+    }
+    vendoData.push({ id, name, location, status, signal, users: 0, revenue, dailyTarget: target, uptime, ip, lastSeen: 'Just now' });
+    showToast(`${id} added to dashboard.`);
+  }
+
+  closeModal();
+  renderCards();
+  updateSummary();
+  setupTicker();
+}
+
+function openDeleteConfirm(id) {
+  const v = vendoData.find(x => x.id === id);
+  if (!v) return;
+  deleteTargetId = id;
+  document.getElementById('confirmName').textContent = `${v.id} — ${v.name}`;
+  document.getElementById('confirmBackdrop').classList.add('open');
+}
+
+function closeConfirm() {
+  document.getElementById('confirmBackdrop').classList.remove('open');
+  deleteTargetId = null;
+}
+
+function confirmDelete() {
+  if (!deleteTargetId) return;
+  const idx = vendoData.findIndex(v => v.id === deleteTargetId);
+  const removed = vendoData[idx];
+  if (idx !== -1) vendoData.splice(idx, 1);
+  closeConfirm();
+  renderCards();
+  updateSummary();
+  setupTicker();
+  showToast(`${removed.id} removed.`);
+}
+
+let toastTimer;
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isError ? ' error' : '');
+  void t.offsetWidth;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// Close modal on backdrop click
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('modalBackdrop').addEventListener('click', e => {
+    if (e.target === document.getElementById('modalBackdrop')) closeModal();
+  });
+  document.getElementById('confirmBackdrop').addEventListener('click', e => {
+    if (e.target === document.getElementById('confirmBackdrop')) closeConfirm();
+  });
+});
+
+renderCards();
+setupTicker();
+setInterval(updateClock, 1000);
+setInterval(liveUpdate, 5000);
+updateClock();
+</script>
+<!-- Add/Edit Modal -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Add <span>Vendo</span> Unit</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Unit ID</label>
+          <input class="form-input" id="f_id" placeholder="WV-013" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <div class="form-select-wrap">
+            <select class="form-select" id="f_status">
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+              <option value="warning">Warning</option>
+              <option value="maintenance">Maintenance</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group full">
+          <label class="form-label">Unit Name / Location Label</label>
+          <input class="form-input" id="f_name" placeholder="e.g. SM City Main Entrance" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">City / Area</label>
+          <input class="form-input" id="f_location" placeholder="e.g. Cebu City" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">IP Address</label>
+          <input class="form-input" id="f_ip" placeholder="192.168.1.xxx" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Signal Strength (1–5)</label>
+          <input class="form-input" id="f_signal" type="number" min="0" max="5" placeholder="5" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Daily Revenue Target (₱)</label>
+          <input class="form-input" id="f_target" type="number" placeholder="1000" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Revenue Today (₱)</label>
+          <input class="form-input" id="f_revenue" type="number" placeholder="0" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Uptime</label>
+          <input class="form-input" id="f_uptime" placeholder="99.9%" />
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="saveVendo()">Save Unit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm -->
+<div class="confirm-backdrop" id="confirmBackdrop">
+  <div class="confirm-box">
+    <div class="confirm-title">⚠ Remove Unit?</div>
+    <div class="confirm-msg">This will permanently remove <span class="confirm-name" id="confirmName"></span> from the dashboard.</div>
+    <div class="confirm-btns">
+      <button class="btn-cancel" onclick="closeConfirm()">Cancel</button>
+      <button class="btn-confirm-del" onclick="confirmDelete()">Remove</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+
+</html>
